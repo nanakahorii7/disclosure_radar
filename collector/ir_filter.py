@@ -50,6 +50,11 @@ def to_candidate(doc):
     }
 
 
+def is_excluded_company(company, config):
+    """会社名の接頭辞で除外する銘柄か(TOKYO PRO Market の「Ｐ－」など)。"""
+    return any(company.startswith(p) for p in (config.get("exclude_company_prefixes") or []))
+
+
 def match_category(title, config):
     """§5.2 の除外/包含判定。除外または包含パターンに無ければ None。上から最初にヒットしたカテゴリを返す。"""
     if re.search(config["exclude_title_regex"], title):
@@ -80,6 +85,8 @@ def select_candidates(docs, config, now, ignore_age=False):
         if len(pubdate) < 19:
             continue
         if config.get("require_tse", True) and "東" not in (doc.get("markets_string") or ""):
+            continue
+        if is_excluded_company((doc.get("company_name") or "").strip(), config):
             continue
         category = match_category((doc.get("title") or "").strip(), config)
         if category is None:

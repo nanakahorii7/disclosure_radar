@@ -36,7 +36,7 @@ CSV_COLUMNS = ["group", "timing", "code", "company", "category", "strength", "st
                "excess_oc", "excess_hold5", "ids", "titles"]
 
 
-def load_records(date_from=None, date_to=None):
+def load_records(date_from=None, date_to=None, exclude_config=None):
     recs = []
     for path in sorted(glob.glob(os.path.join(IR_DIR, "*.jsonl"))):
         with open(path, encoding="utf-8") as f:
@@ -47,6 +47,8 @@ def load_records(date_from=None, date_to=None):
                 r = json.loads(line)
                 if r.get("status") != "judged":
                     continue
+                if exclude_config and ir_filter.is_excluded_company(r.get("company") or "", exclude_config):
+                    continue  # 判定後に除外対象へ加えた銘柄(TOKYO PRO Market等)を集計から外す
                 d = r["published_at"][:10]
                 if date_from and d < date_from:
                     continue
@@ -264,7 +266,7 @@ def main():
     prices.load_dotenv()
     config = ir_filter.load_config()
     min_strength = config["notify_min_strength"]
-    records = load_records(args.date_from, args.date_to)
+    records = load_records(args.date_from, args.date_to, exclude_config=config)
     if not records:
         print("判定済みのレコードが無い")
         sys.exit(1)

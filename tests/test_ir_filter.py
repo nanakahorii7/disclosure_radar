@@ -23,6 +23,12 @@ def test_名証単独上場は候補にしない():
     assert ir_filter.select_candidates([_doc(code="418A0", markets=u"名")], CONFIG, NOW) == []
 
 
+def test_TOKYO_PRO_Marketは候補にしない():
+    doc = _doc(code="506A0")
+    doc["company_name"] = u"Ｐ－シンカナース"
+    assert ir_filter.select_candidates([doc], CONFIG, NOW) == []
+
+
 def test_東証の業績修正は候補になる():
     cands = ir_filter.select_candidates([_doc()], CONFIG, NOW)
     assert len(cands) == 1

@@ -3,6 +3,8 @@ ir:
   lookback_days: 3              # 今日に加えて何日前までのTDnet一覧を見るか
   max_age_hours: 80             # これより古い公表のIRは判定しない(通常実行のみ)
   require_tse: true             # 東証上場(markets_string に「東」)だけを対象にする
+  exclude_company_prefixes:     # 会社名がこれで始まる銘柄は判定しない
+    - "Ｐ－"                    # TOKYO PRO Market(一般の個人投資家は売買できない)
   max_judgments_per_run: 60     # 1回の実行で判定する最大件数
   max_alerts_per_run: 50        # 1回の実行で通知する最大件数
   notify_min_strength: 2        # 通知する強度の下限
