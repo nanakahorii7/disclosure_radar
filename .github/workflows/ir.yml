@@ -1,0 +1,59 @@
+name: ir
+
+on:
+  schedule:
+    # 毎日、毎時17分と47分(00分はGitHub側の混雑で遅れやすいので避ける)
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+    inputs:
+      no_notify:
+        description: "通知しない(true/false)"
+        default: "false"
+      max:
+        description: "判定する最大件数(空なら設定値)"
+        default: ""
+
+concurrency:
+  group: ir
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  ir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: 依存インストール
+        run: pip install --quiet -r requirements.txt
+      - name: 判定・通知
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          DISCORD_WEBHOOK_URL_IR: ${{ secrets.DISCORD_WEBHOOK_URL_IR }}
+          # 入力値は直接シェルに埋め込まず環境変数で渡す
+          IN_NO_NOTIFY: ${{ github.event.inputs.no_notify }}
+          IN_MAX: ${{ github.event.inputs.max }}
+        run: |
+          ARGS=""
+          if [ "$IN_NO_NOTIFY" = "true" ]; then ARGS="$ARGS --no-notify"; fi
+          if [ -n "$IN_MAX" ]; then ARGS="$ARGS --max $(printf '%d' "$IN_MAX")"; fi
+          python -m collector.ir_run $ARGS
+      - name: データをcommit
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/ir_judgments
+          if ! git diff --cached --quiet; then
+            git commit -m "IR判定結果 ($(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M') JST)"
+            git pull --rebase origin master
+            git push
+          else
+            echo "新着なし"
+          fi

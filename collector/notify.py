@@ -176,3 +176,118 @@ def send_pts_alerts(alerts, webhook_url, max_embeds=MAX_EMBEDS, max_ir=3):
         raise RuntimeError("Discord通知に失敗: HTTP {} {}".format(res.status_code, res.text[:200]))
     time.sleep(1)  # 連続実行時のレート制限対策
     return len(alerts)
+
+
+# ---- 好材料IR通知(設計書_好材料IR通知.md §5.6) ----
+
+_IR_LABEL = {
+    "earnings_revision": ("\U0001F4C8", "業績上方修正"),      # 📈
+    "dividend": ("\U0001F4B4", "増配・配当"),                 # 💴
+    "order_contract": ("\U0001F4DD", "受注・契約"),           # 📝
+    "alliance": ("\U0001F91D", "提携"),                       # 🤝
+    "buyback": ("\U0001F4B0", "自社株買い"),                  # 💰
+    "shareholder_benefit": ("\U0001F381", "株主優待"),        # 🎁
+    "stock_split": ("✂️", "株式分割"),              # ✂️
+    "tob": ("\U0001F4E3", "TOB"),                             # 📣
+    "approval": ("✅", "承認・採択"),                     # ✅
+    "other": ("\U0001F7E2", "好材料"),                        # 🟢
+}
+_IR_STARS = {3: "★★★", 2: "★★☆", 1: "★☆☆"}
+_IR_COLOR = {3: 0x2E7D32, 2: 0x66BB6A, 1: 0x66BB6A}
+
+
+class IrSendError(Exception):
+    """Discord送信の失敗。sent_ids に失敗前に送れたレコードのidを持つ。"""
+
+    def __init__(self, sent_ids, message):
+        Exception.__init__(self, message)
+        self.sent_ids = sent_ids
+
+
+def _format_amount(value):
+    """1000 → "1,000"、-133 → "△133"、12.5 → "12.5"。"""
+    if value is None:
+        return "-"
+    v = float(value)
+    sign = "△" if v < 0 else ""
+    v = abs(v)
+    if v == int(v):
+        return "{}{:,}".format(sign, int(v))
+    return "{}{:,.1f}".format(sign, v)
+
+
+def _revision_line(rev):
+    b = float(rev["before"])
+    a = float(rev["after"])
+    if b > 0:
+        change = "{:+.1%}".format((a - b) / b)
+    elif a > 0:
+        change = "黒字転換"
+    elif b < 0 and a < 0:
+        change = "赤字縮小" if a > b else "赤字拡大"
+    else:
+        change = "-"
+    return "**{} {}→{}{}({})**".format(
+        rev.get("metric") or "", _format_amount(b), _format_amount(a), rev.get("unit") or "", change)
+
+
+def _to_ir_embed(record):
+    emoji, label = _IR_LABEL.get(record.get("category"), _IR_LABEL["other"])
+    strength = record.get("strength") or 1
+    lines = []
+    if record.get("revision"):
+        lines.append(_revision_line(record["revision"]))
+    if record.get("summary"):
+        lines.append(record["summary"])
+    for num in record.get("key_numbers") or []:
+        lines.append("・" + num)
+    pub = record.get("published_at") or ""
+    lines.append("公表 {}/{} {} ・ {}".format(pub[5:7], pub[8:10], pub[11:16], record.get("title") or ""))
+    return {
+        "title": "{} {} {} | [{}] {}".format(
+            emoji, label, _IR_STARS.get(strength, ""), record.get("code"), record.get("company"))[:250],
+        "url": record.get("url"),
+        "description": "\n".join(lines)[:2000],
+        "color": _IR_COLOR.get(strength, 0x66BB6A),
+        "footer": {"text": "判定: {} ・ 参考情報(売買推奨ではありません)".format(record.get("model") or "-")},
+    }
+
+
+def _post_with_retry(webhook_url, payload):
+    res = requests.post(webhook_url, json=payload, timeout=30)
+    if res.status_code == 429:
+        try:
+            wait = float(res.json().get("retry_after", 1))
+        except ValueError:
+            wait = 1.0
+        time.sleep(wait)
+        res = requests.post(webhook_url, json=payload, timeout=30)
+    return res
+
+
+def send_ir_alerts(records, webhook_url, max_alerts=50):
+    """通知対象レコード(並べ替え・件数制限は呼び出し側で済ませておく必要はない)をDiscordに送る。
+
+    strength 降順・published_at 昇順に並べ、先頭 max_alerts 件を10件ずつ送る。
+    送れたレコードの id のリストを返す。失敗したら送れた分の id を持った IrSendError を投げる。
+    """
+    if not records:
+        return []
+    ordered = sorted(records, key=lambda r: r.get("published_at") or "")
+    ordered = sorted(ordered, key=lambda r: -(r.get("strength") or 0))
+    targets = ordered[:max_alerts]
+    overflow = len(ordered) - len(targets)
+
+    sent_ids = []
+    chunks = [targets[i:i + MAX_EMBEDS] for i in range(0, len(targets), MAX_EMBEDS)]
+    for idx, chunk in enumerate(chunks):
+        payload = {"embeds": [_to_ir_embed(r) for r in chunk]}
+        if overflow > 0 and idx == len(chunks) - 1:
+            payload["content"] = "ほか{}件の好材料IRは件数上限のため省略しました".format(overflow)
+        if idx > 0:
+            time.sleep(1)
+        res = _post_with_retry(webhook_url, payload)
+        if res.status_code not in (200, 204):
+            raise IrSendError(sent_ids, "Discord送信失敗 HTTP {}".format(res.status_code))
+        sent_ids.extend(r["id"] for r in chunk)
+    return sent_ids

@@ -7,3 +7,8 @@ __pycache__/
 *.sqlite3
 .DS_Store
 .pytest_cache/
+
+# 好材料IR通知: PDF本文・株価のキャッシュとバックテスト出力(publicリポジトリなのでコミットしない)
+cache/
+backtest/out/
+.venv37_old/

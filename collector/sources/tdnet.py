@@ -59,3 +59,24 @@ def fetch_after_close(day, ir_from="15:30", exclude_title_contains=None):
     for code in result:
         result[code].sort(key=lambda i: i["published_at"], reverse=True)
     return result
+
+
+def fetch_day(day, limit=3000):
+    """day(date, JST)の適時開示を全件返す(好材料IR通知用)。
+
+    各要素はやのしんAPIの Tdnet 辞書で、title / company_name を html.unescape したもの。
+    決算ピーク日は2,200件を超えるので limit=3000 で取る(fetch_after_close の1000件では切れる)。
+    """
+    url = API_URL.format(day.strftime("%Y%m%d"))
+    res = requests.get(url, params={"limit": limit}, timeout=60)
+    res.raise_for_status()
+    body = res.json()
+    docs = []
+    for wrapper in body.get("items") or []:
+        doc = dict(wrapper.get("Tdnet") or {})
+        doc["title"] = unescape((doc.get("title") or "").strip())
+        doc["company_name"] = unescape((doc.get("company_name") or "").strip())
+        docs.append(doc)
+    if len(docs) >= limit:
+        print("[warn] {}件で打ち切りの可能性 {}".format(limit, day.isoformat()))
+    return docs
