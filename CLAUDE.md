@@ -5,11 +5,14 @@
 
 ## 環境の制約(必ず守る)
 
-- **コードは全てPython 3.7互換で書く**(ローカルは`.venv/bin/python` = 3.7.3)。
-  ウォルラス演算子(`:=`)、f-stringの`=`指定などはNG。GitHub Actions側は3.11で実行される
+- **ローカルの `.venv` は Python 3.9**(`/usr/local/bin/python3.9` で作成。Anthropic SDKが3.7で動かないため
+  2026-11に作り直した。旧環境は `.venv37_old`)。既存コードとの互換のため、ウォルラス演算子(`:=`)や
+  組み込みジェネリクスの型注釈(`list[str]`)は使わない。GitHub Actions側は3.11で実行される
+- `anthropic` SDKは `<1` に固定(1.xはPython 3.10以上が必要)
 - **`brew install` は使わない**。ツールが必要なら公式バイナリの直接配置を提案する
-- `.env` に `EDINET_API_KEY` と `DISCORD_WEBHOOK_URL`。コミットに含めない
-  (Actions側は同名のリポジトリsecret)
+- `.env` に `EDINET_API_KEY` / `DISCORD_WEBHOOK_URL` / `DISCORD_WEBHOOK_URL_PTS` /
+  `ANTHROPIC_API_KEY` / `DISCORD_WEBHOOK_URL_IR` / `JQUANTS_API_KEY`(バックテストのみ)。コミットに含めない
+  (Actions側は同名のリポジトリsecret。`JQUANTS_API_KEY` はsecretに入れない)
 
 ## プロジェクトの約束事
 
@@ -21,3 +24,8 @@
   (設計書 `docs/設計書_引け後IR_PTS通知.md`、設定 `config/pts.yml`、Actions `.github/workflows/pts.yml`)。
   **株探のスクレイピングを含むので `Crawl-delay: 3` を守り、User-Agentを必ず付ける**
 - Google Alerts取り込み、閲覧UI(フェーズ2)は未実装。フェーズ計画はDESIGN.md §11
+- 好材料IR通知は別パイプライン: `.venv/bin/python -m collector.ir_run`(`--no-notify` / `--max N` /
+  `--backfill FROM:TO [--yes]`)。設計書 `docs/設計書_好材料IR通知.md`、設定 `config/ir.yml`、
+  Actions `.github/workflows/ir.yml`、判定結果 `data/ir_judgments/`。Claudeのモデルは `claude-haiku-5-5`
+  (`fallbacks`・`temperature`・`thinking` を送らない)。PDF本文と株価は `cache/`(gitignore)
+- 好材料IRのバックテスト: `.venv/bin/python -m backtest.ir_backtest --from 2026-10-17 --to 2027-01-16`
