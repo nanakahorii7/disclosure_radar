@@ -1,0 +1,35 @@
+# 好材料IR通知の設定(設計書: docs/設計書_好材料IR通知.md)
+ir:
+  lookback_days: 3              # 今日に加えて何日前までのTDnet一覧を見るか
+  max_age_hours: 80             # これより古い公表のIRは判定しない(通常実行のみ)
+  require_tse: true             # 東証上場(markets_string に「東」)だけを対象にする
+  exclude_company_prefixes:     # 会社名がこれで始まる銘柄は判定しない
+    - "Ｐ－"                    # TOKYO PRO Market(一般の個人投資家は売買できない)
+  max_judgments_per_run: 60     # 1回の実行で判定する最大件数
+  max_alerts_per_run: 50        # 1回の実行で通知する最大件数
+  notify_min_strength: 2        # 通知する強度の下限
+  pdf_max_pages: 5
+  pdf_max_chars: 8000
+  pdf_interval_sec: 1           # PDF取得の間隔
+  model: claude-haiku-5-5
+  effort: low
+  max_tokens: 4000
+  timeout_sec: 120
+  price_per_mtok:               # 概算費用のログ用(USD / 100万トークン、入力・出力)
+    claude-opus-5-5: [4.0, 20.0]
+    claude-sonnet-5-5: [2.0, 10.0]
+    claude-haiku-5-5: [0.10, 0.50]
+  revision_thresholds:
+    strong: 0.30                # これ以上の増益率で強度3
+    medium: 0.10                # これ以上で強度2
+    loss_shrink: 0.50           # 赤字の縮小率がこれ以上で強度2
+  exclude_title_regex: "訂正|決算短信|決算説明|補足|結果|取得状況|取得終了|ETF|ＥＴＦ|払込完了|発行内容確定|処分|中止|廃止|撤回|延期|解消|借入|金銭消費貸借|コミットメントライン|当座貸越"
+  include_title_regex:          # 上から順に評価する
+    - [earnings_revision, "業績予想.{0,6}修正|上方修正|予想.{0,25}と実績"]
+    - [dividend, "配当予想.{0,4}修正|増配|記念配当|特別配当|初配|復配"]
+    - [order_contract, "受注|契約.{0,2}締結|採択|承認|認可|特許"]
+    - [alliance, "業務提携|資本提携|資本業務提携|業務資本提携"]
+    - [buyback, "自己株式.{0,2}取得|自己株式.{0,2}買付"]
+    - [shareholder_benefit, "株主優待"]
+    - [stock_split, "株式分割"]
+    - [tob, "公開買付"]
