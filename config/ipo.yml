@@ -1,0 +1,11 @@
+# IPO上場予定通知の設定(設計書: docs/設計書_IPO通知.md)
+ipo:
+  source_url: https://www.jpx.co.jp/listing/stocks/new/index.html
+  preview_window: ["12:00", "23:59"]   # 前営業日のこの時間帯なら前日通知を送る
+  morning_window: ["06:00", "10:59"]   # 上場日のこの時間帯なら当日朝通知を送る
+  outline_interval_sec: 1              # 会社概要PDFの取得間隔
+  outline_max_attempts: 3              # この回数失敗したら outline_status=error
+  outline_max_per_run: 60              # 1回の実行で取得するPDFの上限(初回は約49件)
+  business_max_chars: 60
+  tier_light_below_oku: 10             # 吸収金額(億円)がこれ未満なら軽量
+  tier_large_from_oku: 50              # これ以上なら大型

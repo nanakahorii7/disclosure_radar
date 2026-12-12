@@ -5,3 +5,4 @@ beautifulsoup4>=4.9,<5
 anthropic>=0.125,<1
 pypdf>=4.3,<6
 pycryptodome>=3.15,<4
+jpholiday>=1.0,<2
