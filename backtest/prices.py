@@ -98,3 +98,44 @@ def prev_trading_day_or_same(day):
             return d
         d -= timedelta(days=1)
     return None
+
+
+# ---- 銘柄コード指定の日足(IPO上場後騰落の後計算用。設計書_IPO通知.md §7.2) ----
+
+BARS_CODE_DIR = os.path.join(_ROOT, "cache", "bars_code")
+
+
+def _fetch_code(code5, start, end):
+    key = os.environ.get("JQUANTS_API_KEY")
+    if not key:
+        raise RuntimeError("JQUANTS_API_KEY 未設定(.env に追加する)")
+    rows = []
+    params = {"code": code5, "from": start.strftime("%Y-%m-%d"), "to": end.strftime("%Y-%m-%d")}
+    while True:
+        for attempt in range(4):
+            res = requests.get(API_URL, headers={"x-api-key": key}, params=params, timeout=30)
+            if res.status_code != 429:
+                break
+            time.sleep(10)
+        res.raise_for_status()
+        body = res.json()
+        rows.extend(body.get("data", []))
+        pkey = body.get("pagination_key")
+        if not pkey:
+            return rows
+        params["pagination_key"] = pkey
+
+
+def bars_for_code(code5, start, end):
+    """1銘柄の日足の行リスト(Date昇順)。end が今日より前ならキャッシュする。上場前の日付には行が無い。"""
+    path = os.path.join(BARS_CODE_DIR, "{}_{}_{}.json".format(code5, start.isoformat(), end.isoformat()))
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            rows = json.load(f)
+    else:
+        rows = _fetch_code(code5, start, end)
+        if end < datetime.now(JST).date():
+            os.makedirs(BARS_CODE_DIR, exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(rows, f, ensure_ascii=False)
+    return sorted(rows, key=lambda r: r.get("Date") or "")

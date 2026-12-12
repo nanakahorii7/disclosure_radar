@@ -11,7 +11,7 @@
 - `anthropic` SDKは `<1` に固定(1.xはPython 3.10以上が必要)
 - **`brew install` は使わない**。ツールが必要なら公式バイナリの直接配置を提案する
 - `.env` に `EDINET_API_KEY` / `DISCORD_WEBHOOK_URL` / `DISCORD_WEBHOOK_URL_PTS` /
-  `ANTHROPIC_API_KEY` / `DISCORD_WEBHOOK_URL_IR` / `JQUANTS_API_KEY`(バックテストのみ)。コミットに含めない
+  `ANTHROPIC_API_KEY` / `DISCORD_WEBHOOK_URL_IR` / `DISCORD_WEBHOOK_URL_IPO` / `JQUANTS_API_KEY`(バックテストのみ)。コミットに含めない
   (Actions側は同名のリポジトリsecret。`JQUANTS_API_KEY` はsecretに入れない)
 
 ## プロジェクトの約束事
@@ -29,3 +29,7 @@
   Actions `.github/workflows/ir.yml`、判定結果 `data/ir_judgments/`。Claudeのモデルは `claude-haiku-5-5`
   (`fallbacks`・`temperature`・`thinking` を送らない)。PDF本文と株価は `cache/`(gitignore)
 - 好材料IRのバックテスト: `.venv/bin/python -m backtest.ir_backtest --from 2026-10-17 --to 2027-01-16`
+- IPO上場予定通知は別パイプライン: `.venv/bin/python -m collector.ipo_run`(`--no-notify` / `--now YYYY-MM-DDTHH:MM` /
+  `--test-send YYYY-MM-DD`)。設計書 `docs/設計書_IPO通知.md`、設定 `config/ipo.yml`、Actions `.github/workflows/ipo.yml`、
+  データ `data/ipo/`。**本命の起動は cron-job.org からの workflow_dispatch**(Actionsのscheduleは5〜17時間遅れるので保険)。
+  通知先は `DISCORD_WEBHOOK_URL_IPO` だけ(他のWebhookにフォールバックしない)。後計算は `python -m backtest.ipo_outcomes`(ローカル専用)

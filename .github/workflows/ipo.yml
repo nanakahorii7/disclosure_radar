@@ -1,0 +1,47 @@
+name: ipo
+
+on:
+  # 本命: cron-job.org から GitHub API で起動する(平日 18:00 / 21:00 / 07:30 / 08:30 JST)。
+  # schedule は大幅に遅れる(2026-12実測で5〜17時間)ため保険。遅れて起動した回は時間窓外なので通知せず、データ蓄積だけ行う
+  workflow_dispatch: {}
+  schedule:
+    - cron: "23 9 * * 1-5"    # JST 18:23
+    - cron: "53 22 * * 0-4"   # JST 07:53(UTCでは前日)
+
+concurrency:
+  group: ipo
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  ipo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: 依存インストール
+        run: pip install --quiet -r requirements.txt
+      - name: 収集・通知
+        env:
+          DISCORD_WEBHOOK_URL_IPO: ${{ secrets.DISCORD_WEBHOOK_URL_IPO }}
+        run: python -m collector.ipo_run
+      - name: データをcommit
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          # 他パイプラインの途中結果を巻き込まないようパスを限定する
+          git add data/ipo
+          if ! git diff --cached --quiet; then
+            git commit -m "IPO情報更新 ($(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M') JST)"
+            git pull --rebase origin master
+            git push
+          else
+            echo "新着なし"
+          fi
